@@ -1,0 +1,221 @@
+openapi: "3.0.1"
+info:
+  title: MCC Classifier API
+  description: ML service for classifying bank transactions by category (MCC codes)
+  version: "1.0"
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /health:
+    get:
+      summary: Health Check
+      description: Checks service readiness. Returns 200 only when the model is loaded and ready for inference.
+      tags:
+        - Health
+      responses:
+        "200":
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+                required:
+                  - status
+        "503":
+          description: Service not ready (model not loaded)
+
+  /predict:
+    post:
+      summary: Transaction Classification
+      description: Predicts the correct MCC code for a single transaction
+      tags:
+        - Inference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Transaction"
+      responses:
+        "200":
+          description: Successful classification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Prediction"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Model not ready
+
+  /predict/batch:
+    post:
+      summary: Batch Classification
+      description: Predicts MCC codes for multiple transactions (up to 100)
+      tags:
+        - Inference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transactions:
+                  type: array
+                  maxItems: 100
+                  items:
+                    $ref: "#/components/schemas/Transaction"
+              required:
+                - transactions
+      responses:
+        "200":
+          description: Successful classification
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  predictions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Prediction"
+                required:
+                  - predictions
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /model/info:
+    get:
+      summary: Model Information
+      description: Returns metadata of the loaded model
+      tags:
+        - Model
+      responses:
+        "200":
+          description: Model information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelInfo"
+
+components:
+  schemas:
+    Transaction:
+      type: object
+      description: Transaction data for classification
+      properties:
+        transaction_id:
+          type: string
+          description: Unique transaction identifier
+          example: "TX00001116"
+        terminal_name:
+          type: string
+          description: Terminal/store name (may be generic)
+          example: "STORE001"
+        terminal_description:
+          type: string
+          description: Terminal description (may contain typos and non-obvious wording)
+          example: "common common common thing"
+        city:
+          type: string
+          description: City
+          example: "NYC"
+        amount:
+          type: number
+          format: float
+          description: Transaction amount
+          example: 272.80
+        items:
+          type: array
+          description: List of items from receipt
+          items:
+            $ref: "#/components/schemas/Item"
+      required:
+        - transaction_id
+        - terminal_name
+        - terminal_description
+        - city
+        - amount
+        - items
+
+    Item:
+      type: object
+      description: Receipt item
+      properties:
+        name:
+          type: string
+          description: Item name (may contain typos and non-standard wording)
+          example: "basic loyalty"
+        price:
+          type: number
+          format: float
+          description: Item price
+          example: 58.20
+      required:
+        - name
+        - price
+
+    Prediction:
+      type: object
+      description: Classification result
+      properties:
+        transaction_id:
+          type: string
+          description: Transaction ID from request
+          example: "TX00001116"
+        predicted_mcc:
+          type: integer
+          description: Predicted MCC code
+          example: 5912
+        confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Model confidence (0-1)
+          example: 0.89
+      required:
+        - transaction_id
+        - predicted_mcc
+        - confidence
+
+    ModelInfo:
+      type: object
+      description: Model metadata
+      properties:
+        model_name:
+          type: string
+          description: Model name
+          example: "mcc-classifier"
+        model_version:
+          type: string
+          description: Model version
+          example: "1.0.0"
+      required:
+        - model_name
+        - model_version
+
+    Error:
+      type: object
+      description: Error response
+      properties:
+        error:
+          type: string
+          description: Error description
+          example: "Missing transaction_id"
+      required:
+        - error
